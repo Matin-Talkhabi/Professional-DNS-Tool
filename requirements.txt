@@ -11,5 +11,5 @@
 # - re: For regular expressions
 # - operator: For sorting operations
 
-# Note: This tool is designed to work with Windows systems
+# Note:: This tool is designed to work with Windows systems
 # and requires administrator privileges to modify DNS settings 
