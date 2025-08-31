@@ -1,7 +1,7 @@
 import subprocess
 import time
+from operator import itemgetter
 
-# ANSI colors for terminal
 class color:
     HEADER = '\033[95m'
     OKBLUE = '\033[94m'
@@ -12,14 +12,17 @@ class color:
     ENDC = '\033[0m'
     BOLD = '\033[1m'
 
-# Iranian DNS servers with names
+# DNS servers with real names
 dns_options = {
     "1": ("Asiatech DNS", "178.22.122.100"),
     "2": ("ParsOnline DNS", "185.51.200.2"),
     "3": ("Shatel DNS", "185.55.84.100"),
-    "4": ("Afranet DNS", "178.22.122.250")
+    "4": ("Afranet DNS", "178.22.122.250"),
+    "5": ("Electro DNS", "46.32.123.4"),
+    "6": ("Shecan / Shakdan DNS", "178.22.122.115"),
+    "7": ("Google DNS", "8.8.8.8"),
+    "8": ("Cloudflare DNS", "1.1.1.1")
 }
-
 
 INTERFACE_NAME = "Ethernet"
 
@@ -33,11 +36,12 @@ def get_current_dns(interface):
     except subprocess.CalledProcessError:
         return "Unable to fetch current DNS."
 
-def set_dns(interface, dns_list):
-    print(f"{color.OKGREEN}🌐 Applying DNS: {', '.join(dns_list)}{color.ENDC}")
-    subprocess.run(f'netsh interface ipv4 set dnsservers name="{interface}" static {dns_list[0]} primary', shell=True)
-    for index, dns in enumerate(dns_list[1:], start=2):
-        subprocess.run(f'netsh interface ipv4 add dnsservers name="{interface}" {dns} index={index}', shell=True)
+def set_dns(interface, preferred_dns, alternate_dns=None):
+    print(f"{color.OKGREEN}🌐 Applying Preferred DNS: {preferred_dns}{color.ENDC}")
+    subprocess.run(f'netsh interface ipv4 set dnsservers name="{interface}" static {preferred_dns} primary', shell=True)
+    if alternate_dns:
+        print(f"{color.OKGREEN}🌐 Applying Alternate DNS: {alternate_dns}{color.ENDC}")
+        subprocess.run(f'netsh interface ipv4 add dnsservers name="{interface}" {alternate_dns} index=2', shell=True)
     print(f"{color.OKGREEN}✅ DNS applied successfully!{color.ENDC}")
 
 def clear_dns(interface):
@@ -47,23 +51,25 @@ def clear_dns(interface):
 def ping_dns(dns):
     try:
         output = subprocess.check_output(f'ping -n 2 {dns}', shell=True, text=True)
-        lines = output.splitlines()
-        for line in lines:
+        for line in output.splitlines():
             if "Average" in line:
                 avg_time = line.split("Average = ")[1]
-                return avg_time
-        return "N/A"
+                return int(avg_time.replace("ms","").strip())
+        return None
     except subprocess.CalledProcessError:
-        return "N/A"
+        return None
 
-def check_dns_speed():
-    print(f"\n{color.BOLD}⏱ Checking DNS speed...{color.ENDC}")
+def check_dns_speed(exclude_ip=None):
     results = []
     for key, (name, ip) in dns_options.items():
-        print(f"Pinging {name} ({ip})...", end=" ")
+        if ip == exclude_ip:
+            continue
         avg = ping_dns(ip)
-        print(f"{color.OKBLUE}{avg}{color.ENDC}")
-        results.append((name, ip, avg))
+        if avg is not None:
+            results.append((name, ip, avg))
+        else:
+            results.append((name, ip, float('inf')))
+    results.sort(key=itemgetter(2))
     return results
 
 def show_menu():
@@ -75,22 +81,39 @@ def show_menu():
         print(f"{key}. {name} ({ip})")
     print("a. Apply all DNS")
     print("c. Clear DNS (automatic)")
-    print("s. Speed test DNS")
+    print("s. Speed test DNS and rank")
+    print("b. Apply Best DNS based on speed")
     print("q. Quit")
     choice = input("\nEnter your choice: ").lower()
     return choice
 
 def main():
+    best_dns_cache = []
     while True:
         choice = show_menu()
         if choice in dns_options:
-            set_dns(INTERFACE_NAME, [dns_options[choice][1]])
+            selected_ip = dns_options[choice][1]
+            # پیدا کردن سریع‌ترین DNS دیگر برای Alternate
+            other_dns = check_dns_speed(exclude_ip=selected_ip)
+            alternate_ip = other_dns[0][1] if other_dns else None
+            set_dns(INTERFACE_NAME, selected_ip, alternate_ip)
         elif choice == "a":
-            set_dns(INTERFACE_NAME, [dns for name, dns in dns_options.values()])
+            all_ips = [dns for name, dns in dns_options.values()]
+            set_dns(INTERFACE_NAME, all_ips[0], all_ips[1] if len(all_ips)>1 else None)
         elif choice == "c":
             clear_dns(INTERFACE_NAME)
         elif choice == "s":
-            check_dns_speed()
+            results = check_dns_speed()
+            print(f"\n{color.BOLD}🏆 DNS Speed Ranking:{color.ENDC}")
+            for rank, (name, ip, ping_time) in enumerate(results, start=1):
+                display_ping = f"{ping_time} ms" if ping_time != float('inf') else "N/A"
+                print(f"{rank}. {name} ({ip}) → {display_ping}")
+        elif choice == "b":
+            if not best_dns_cache:
+                best_dns_cache = check_dns_speed()
+            fastest_dns_ip = best_dns_cache[0][1]
+            other_dns = best_dns_cache[1][1] if len(best_dns_cache)>1 else None
+            set_dns(INTERFACE_NAME, fastest_dns_ip, other_dns)
         elif choice == "q":
             print(f"{color.BOLD}👋 Exiting...{color.ENDC}")
             break
