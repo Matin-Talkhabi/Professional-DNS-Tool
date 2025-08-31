@@ -1,0 +1,15 @@
+# Professional DNS Tool Requirements
+# This tool uses only Python standard library modules
+# No external packages are required
+
+# Python version requirement
+# Python >= 3.7
+
+# Standard library modules used:
+# - subprocess: For running system commands
+# - time: For timing operations and delays
+# - re: For regular expressions
+# - operator: For sorting operations
+
+# Note: This tool is designed to work with Windows systems
+# and requires administrator privileges to modify DNS settings 
